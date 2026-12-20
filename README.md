@@ -9,11 +9,8 @@ It downloads ten years of market data and works out the returns and risks of eac
 > 3. Did the highest-return asset also have the best risk-adjusted performance?
 > 4. How did correlations change during periods of market stress?
 
-<!-- Add a screenshot here once you have one, e.g.:
-![Dashboard overview](docs/screenshot-overview.png)
--->
+[Dashboard overview](docs/screenshot-overview.jpeg)
 
----
 
 ## Table of Contents
 
