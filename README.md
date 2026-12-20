@@ -1,0 +1,251 @@
+# 📈 Financial Market & Risk Dashboard
+
+**An interactive dashboard that compares the return and risk of six ETFs with the S&P 500 over the past decade. Written in Python, pandas and NumPy.**
+
+It downloads ten years of market data and works out the returns and risks of each fund. It then answers four questions an investor would ask, in plain English:
+
+> 1. Which asset produced the highest return?
+> 2. Which one experienced the worst drawdown?
+> 3. Did the highest-return asset also have the best risk-adjusted performance?
+> 4. How did correlations change during periods of market stress?
+
+<!-- Add a screenshot here once you have one, e.g.:
+![Dashboard overview](docs/screenshot-overview.png)
+-->
+
+---
+
+## Table of Contents
+
+1. [About](#about)
+2. [Key Findings](#key-findings)
+3. [Features](#features)
+4. [Tech Stack](#tech-stack)
+5. [Getting Started](#getting-started)
+6. [Usage](#usage)
+7. [Configuration](#configuration)
+8. [Project Structure](#project-structure)
+9. [Testing](#testing)
+10. [Contributing](#contributing)
+11. [License](#license)
+12. [Support & Contact](#support--contact)
+
+---
+
+## About
+
+Most people judge an investment by its return alone. That leaves out how much risk was taken to get it, and whether the investment still spread risk when markets fell.
+
+This project shows that wider picture in one place. It tracks six funds that cover different parts of the market, and compares each with the S&P 500:
+
+| Ticker | What it holds |
+|---|---|
+| **QQQ** | Nasdaq-100 (large US tech companies) |
+| **IWM** | US small companies |
+| **EFA** | Developed markets outside the US |
+| **TLT** | Long-term US government bonds |
+| **GLD** | Gold |
+| **VNQ** | US real estate |
+| **SPY** | S&P 500, the benchmark |
+
+The answers are calculated from live data, so they stay current. Change the funds, dates or settings and the dashboard updates its conclusions.
+
+---
+
+## Key Findings
+
+*Data from January 2016 to December 2026.*
+
+| | Total return | Yearly return | Volatility | Sharpe ratio | Worst drawdown |
+|---|---:|---:|---:|---:|---:|
+| **QQQ** | **+568%** | **19.0%** | 22.6% | **0.78** | −35.1% |
+| GLD | +225% | 11.4% | 16.7% | 0.59 | −34.9% |
+| IWM | +179% | 9.8% | 22.7% | 0.43 | −41.1% |
+| EFA | +133% | 8.0% | 17.3% | 0.40 | −34.2% |
+| VNQ | +86% | 5.9% | 20.4% | 0.27 | −42.4% |
+| TLT | −9% | −0.9% | 14.6% | −0.14 | **−48.4%** |
+| *SPY (benchmark)* | *+332%* | *14.3%* | *17.8%* | *0.71* | *−33.7%* |
+
+- **Highest return:** QQQ beat the S&P 500 by about 4.7 percentage points a year.
+- **Worst drawdown:** TLT, a bond fund usually seen as the safe choice, fell **48%** from 2020 to 2023 as interest rates rose. That's a bigger fall than any of the stock funds had.
+- **Return vs risk-adjusted return:** QQQ also had the best Sharpe ratio (return per unit of risk), so its extra volatility was paid for. Gold came second, helped by its low link to stocks.
+- **Correlations under stress:** in sell-offs the funds moved more closely together, which is when spreading risk matters most. The average correlation rose from 0.34 to 0.44. Bonds protected portfolios in the 2018 and 2020 sell-offs but **stopped working as a hedge in 2022**: their correlation with stocks went from −0.50 to about 0.
+
+---
+
+## Features
+
+- **Performance overview:** headline cards for best return, worst drawdown and best Sharpe ratio, plus a growth chart for every fund.
+- **Risk analysis:** volatility, drawdowns (with peak, low and recovery dates), Sharpe and Sortino ratios.
+- **Benchmark comparison:** beta, alpha, tracking error and relative performance against the S&P 500.
+- **Correlation explorer:** heatmaps that compare calm markets with stressed markets, and rolling correlation charts with crisis periods shaded.
+- **Two ways to define a crisis:**
+  - known events (the 2018 sell-off, the COVID crash, the 2022 bear market)
+  - a rule: any time the S&P 500 is more than X% below its peak
+- **Plain-English answers:** a tab that answers the four questions, written from the current data.
+- **Interactive controls:** choose funds, dates, risk-free rate, rolling window and crisis threshold.
+- **Export:** download the summary table as a CSV.
+- **Works offline after the first run:** data is saved locally, so the dashboard loads fast without re-downloading.
+
+---
+
+## Tech Stack
+
+| Area | Tools |
+|---|---|
+| Language | Python 3.12+ |
+| Data analysis | pandas, NumPy |
+| Market data | yfinance (Yahoo Finance) |
+| Dashboard | Streamlit |
+| Charts | Plotly |
+| Testing | pytest |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.12 or newer
+- An internet connection for the first data download
+
+### Installation
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/<your-username>/<repo-name>.git
+cd <repo-name>
+
+# 2. Create a virtual environment
+python -m venv .venv
+
+# 3. Activate it
+#    Windows:
+.venv\Scripts\activate
+#    macOS / Linux:
+source .venv/bin/activate
+
+# 4. Install dependencies
+pip install -r requirements.txt
+```
+
+### Run it
+
+```bash
+streamlit run app.py
+```
+
+The dashboard opens in your browser at **http://localhost:8501**. The first launch downloads about ten years of prices, which takes a few seconds.
+
+---
+
+## Usage
+
+### The dashboard
+
+Open the app and use the **sidebar** to change settings. Every chart and answer updates straight away.
+
+| Tab | What you'll see |
+|---|---|
+| **Overview** | Headline cards, cumulative growth chart, full summary table |
+| **Risk** | Drawdown chart, risk-vs-return bubble chart, rolling volatility |
+| **Benchmark** | Beta, alpha and tracking error vs the S&P 500, rolling beta |
+| **Correlations** | Calm vs stress heatmaps, correlation in each crisis, rolling correlation |
+| **Answers** | The four questions answered in plain English |
+
+### Using the analysis in your own code
+
+The calculations don't depend on the dashboard, so you can use them from a script or notebook:
+
+```python
+import data, metrics
+
+prices  = data.load_prices(["QQQ", "TLT", "SPY"])
+returns = metrics.daily_returns(prices)
+rf      = data.load_risk_free(returns.index)
+
+summary = metrics.summary_table(returns, rf, bench="SPY")
+print(summary[["CAGR", "Volatility", "Sharpe", "Max drawdown"]])
+```
+
+---
+
+## Configuration
+
+**No API keys or accounts are needed.** Market data comes from Yahoo Finance's free public data.
+
+Defaults are in [`config.py`](config.py). Most of them can also be changed from the dashboard sidebar.
+
+| Setting | Default | What it controls |
+|---|---|---|
+| `ASSETS` | QQQ, IWM, EFA, TLT, GLD, VNQ | Funds to analyse |
+| `BENCHMARK` | SPY | What each fund is compared against |
+| `START_DATE` | 2016-01-01 | Start of the price history |
+| `RF_TICKER` | ^IRX | Risk-free rate source (13-week US Treasury bill) |
+| `RF_FALLBACK_ANNUAL` | 2% | Rate used if the Treasury data can't be downloaded |
+| `ROLLING_WINDOW` | 60 days | Window for rolling volatility, beta and correlation |
+| `STRESS_DRAWDOWN_THRESHOLD` | −10% | How far the S&P 500 must fall to count as "stress" |
+| `STRESS_WINDOWS` | 2018, 2020, 2022 | Named crisis periods |
+| `CACHE_MAX_AGE_HOURS` | 24 | How long saved data is kept before re-downloading |
+
+To analyse different funds, edit `ASSETS` in `config.py` and click **Refresh data** in the sidebar.
+
+---
+
+## Project Structure
+
+```
+├── app.py            # The dashboard (layout, charts, controls)
+├── config.py         # All settings in one place
+├── data.py           # Downloads and caches market data
+├── metrics.py        # Return and risk calculations
+├── stress.py         # Crisis detection and correlation comparison
+├── insights.py       # Writes the plain-English answers
+├── tests/            # Automated tests
+├── data/             # Saved price data (created on first run)
+└── requirements.txt
+```
+
+The calculations (`metrics.py`, `stress.py`) are kept separate from the dashboard (`app.py`). That keeps them easy to test and to reuse in other projects.
+
+---
+
+## Testing
+
+```bash
+pytest
+```
+
+The tests check each calculation against small example series with known answers. For example, a price that halves and then recovers must show a −50% drawdown. The results were also checked against real market history, such as the S&P 500's roughly −34% fall during the COVID crash.
+
+---
+
+## Contributing
+
+Contributions are welcome. To suggest a change:
+
+1. **Fork** the repository and create a branch: `git checkout -b feature/your-idea`
+2. **Make your change**, keeping to the existing style:
+   - Put calculations in `metrics.py` or `stress.py`, not in `app.py`
+   - Give new functions a short docstring
+   - Add a test in `tests/` for any new calculation
+3. **Run the tests** with `pytest` and make sure they all pass
+4. **Open a pull request** describing what you changed and why
+
+For larger changes, please open an issue first so we can discuss the approach.
+
+---
+
+## License
+
+This project is released under the **MIT License**. You're free to use, change and share it, with attribution. See the [LICENSE](LICENSE) file for the full text.
+
+> *This project is for education and portfolio purposes only and is not financial advice.*
+
+---
+
+## Support & Contact
+
+- **Bugs and feature requests:** [open an issue](https://github.com/<your-username>/<repo-name>/issues)
+- **Questions and ideas:** [GitHub Discussions](https://github.com/<your-username>/<repo-name>/discussions)
+- **Contact:** [LinkedIn](https://www.linkedin.com/in/<your-profile>) · [GitHub](https://github.com/<your-username>)

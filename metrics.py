@@ -1,0 +1,154 @@
+"""Return and risk metrics in pure pandas/numpy (no UI code here).
+
+Conventions: `r` is a DataFrame (columns = tickers) or Series of simple daily returns;
+`rf` is a Series of daily risk-free returns on the same index (or a float).
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+TRADING_DAYS = 252
+
+
+def daily_returns(prices: pd.DataFrame, log: bool = False) -> pd.DataFrame:
+    if log:
+        return np.log(prices).diff().dropna(how="all")
+    return prices.pct_change().dropna(how="all")
+
+
+def wealth_index(r):
+    return (1 + r).cumprod()
+
+
+def cumulative_returns(r):
+    return wealth_index(r) - 1
+
+
+def total_return(r):
+    return (1 + r).prod() - 1
+
+
+def cagr(r, periods: int = TRADING_DAYS):
+    n = len(r)
+    return (1 + total_return(r)) ** (periods / n) - 1
+
+
+def annualised_volatility(r, periods: int = TRADING_DAYS):
+    return r.std() * np.sqrt(periods)
+
+
+def drawdown_series(r):
+    w = wealth_index(r)
+    return w / w.cummax() - 1
+
+
+def max_drawdown(r: pd.Series) -> dict:
+    """Worst peak-to-trough fall, with peak, trough and recovery dates."""
+    w = wealth_index(r)
+    # Include a starting value of 1 so a fall on day one counts as a drawdown
+    w = pd.concat([pd.Series([1.0], index=[w.index[0] - pd.Timedelta(days=1)]), w])
+    dd = w / w.cummax() - 1
+    trough = dd.idxmin()
+    peak = w.loc[:trough].idxmax()
+    after = w.loc[trough:]
+    recovered = after[after >= w.loc[peak]]
+    recovery = recovered.index[0] if len(recovered) else None
+    return {
+        "max_drawdown": float(dd.min()),
+        "peak": peak,
+        "trough": trough,
+        "recovery": recovery,
+        "days_peak_to_trough": int((trough - peak).days),
+        "days_to_recover": int((recovery - trough).days) if recovery is not None else None,
+    }
+
+
+def _excess(r, rf):
+    if isinstance(rf, pd.Series):
+        rf = rf.reindex(r.index).fillna(0.0)
+        return r.sub(rf, axis=0) if isinstance(r, pd.DataFrame) else r - rf
+    return r - rf
+
+
+def sharpe_ratio(r, rf=0.0, periods: int = TRADING_DAYS):
+    ex = _excess(r, rf)
+    return ex.mean() / ex.std() * np.sqrt(periods)
+
+
+def sortino_ratio(r, rf=0.0, periods: int = TRADING_DAYS):
+    ex = _excess(r, rf)
+    downside = np.sqrt((ex.clip(upper=0) ** 2).mean())
+    return ex.mean() / downside * np.sqrt(periods)
+
+
+def beta(r: pd.Series, bench: pd.Series) -> float:
+    df = pd.concat([r, bench], axis=1).dropna()
+    cov = np.cov(df.iloc[:, 0], df.iloc[:, 1], ddof=1)
+    return float(cov[0, 1] / cov[1, 1])
+
+
+def alpha(r: pd.Series, bench: pd.Series, rf=0.0, periods: int = TRADING_DAYS) -> float:
+    """Annualised Jensen's alpha: mean(ex_i - beta * ex_m) * periods."""
+    ex_i, ex_m = _excess(r, rf), _excess(bench, rf)
+    b = beta(ex_i, ex_m)
+    return float((ex_i - b * ex_m).mean() * periods)
+
+
+def tracking_error(r: pd.Series, bench: pd.Series, periods: int = TRADING_DAYS) -> float:
+    return float((r - bench).std() * np.sqrt(periods))
+
+
+def information_ratio(r: pd.Series, bench: pd.Series, periods: int = TRADING_DAYS) -> float:
+    active = r - bench
+    te = active.std()
+    return float(active.mean() / te * np.sqrt(periods)) if te > 0 else np.nan
+
+
+def correlation_matrix(r: pd.DataFrame) -> pd.DataFrame:
+    return r.corr()
+
+
+def rolling_correlation(r: pd.DataFrame, base: str, window: int = 60) -> pd.DataFrame:
+    others = r.drop(columns=[base])
+    return others.rolling(window).corr(r[base]).dropna(how="all")
+
+
+def rolling_volatility(r: pd.DataFrame, window: int = 60, periods: int = TRADING_DAYS):
+    return r.rolling(window).std().mul(np.sqrt(periods)).dropna(how="all")
+
+
+def rolling_beta(r: pd.DataFrame, base: str, window: int = 60) -> pd.DataFrame:
+    others = r.drop(columns=[base])
+    cov = others.rolling(window).cov(r[base])
+    var = r[base].rolling(window).var()
+    return cov.div(var, axis=0).dropna(how="all")
+
+
+def summary_table(r: pd.DataFrame, rf, bench: str) -> pd.DataFrame:
+    rows = {}
+    for t in r.columns:
+        s = r[t]
+        mdd = max_drawdown(s)
+        row = {
+            "Total return": total_return(s),
+            "CAGR": cagr(s),
+            "Volatility": annualised_volatility(s),
+            "Sharpe": sharpe_ratio(s, rf),
+            "Sortino": sortino_ratio(s, rf),
+            "Max drawdown": mdd["max_drawdown"],
+            "DD peak": mdd["peak"],
+            "DD trough": mdd["trough"],
+            "DD recovery": mdd["recovery"],
+        }
+        if bench in r.columns:
+            b = r[bench]
+            row.update({
+                "Beta": beta(s, b),
+                "Alpha": alpha(s, b, rf),
+                "Tracking error": tracking_error(s, b),
+                "Info ratio": information_ratio(s, b) if t != bench else np.nan,
+                "Corr vs bench": float(s.corr(b)),
+            })
+        rows[t] = row
+    return pd.DataFrame(rows).T
