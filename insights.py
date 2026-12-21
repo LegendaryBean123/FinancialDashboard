@@ -84,5 +84,5 @@ def q4_stress_correlations(r: pd.DataFrame, mask: pd.Series, bench: str,
             lines.append(f"{t} correlation with {bench} by period: {parts}.")
     top = stress.top_pair_changes(rc["diff"])
     lines.append("Pairs that changed most: " + ", ".join(
-        f"{p} ({c:+.2f})" for p, c in zip(top["Pair"], top["Change"])) + ".")
+        f"{p} ({c:+.2f})" for p, c in zip(top["Pair"], top["Change"], strict=True)) + ".")
     return "\n\n".join(lines)

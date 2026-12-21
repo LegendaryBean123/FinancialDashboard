@@ -86,7 +86,7 @@ def per_window_corr_vs_bench(r: pd.DataFrame, windows: dict, bench: str) -> pd.D
 def top_pair_changes(diff: pd.DataFrame, n: int = 3) -> pd.DataFrame:
     idx = np.triu_indices_from(diff.values, k=1)
     pairs = pd.DataFrame({
-        "Pair": [f"{diff.index[i]}–{diff.columns[j]}" for i, j in zip(*idx)],
+        "Pair": [f"{diff.index[i]}–{diff.columns[j]}" for i, j in zip(*idx, strict=True)],
         "Change": diff.values[idx],
     })
     return pairs.reindex(pairs["Change"].abs().sort_values(ascending=False).index).head(n)

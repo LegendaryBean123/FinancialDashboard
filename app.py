@@ -1,9 +1,6 @@
 """Financial Market & Risk Dashboard.  Run with:  streamlit run app.py"""
 from __future__ import annotations
 
-import datetime as dt
-
-import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -160,7 +157,9 @@ with tab_over:
     show = summary[["Total return", "CAGR", "Volatility", "Sharpe", "Sortino", "Max drawdown",
                     "DD peak", "DD trough", "DD recovery"]].copy()
     for c in ["DD peak", "DD trough", "DD recovery"]:
-        show[c] = show[c].map(lambda x: pd.Timestamp(x).strftime("%Y-%m-%d") if x is not None and x == x else "not recovered")
+        show[c] = show[c].map(
+            lambda x: pd.Timestamp(x).strftime("%Y-%m-%d") if x is not None and x == x else "not recovered"
+        )
     num = ["Total return", "CAGR", "Volatility", "Sharpe", "Sortino", "Max drawdown"]
     show[num] = show[num].astype(float)
     st.dataframe(
@@ -257,4 +256,5 @@ with tab_ans:
     st.markdown("---")
     st.markdown(insights.q4_stress_correlations(r, dd_mask, bench, config.STRESS_WINDOWS,
                                                 f"SPY drawdown worse than {threshold:.0%}"))
-    st.caption("All answers are computed from the selected assets, dates and settings. Change the sidebar to update them.")
+    st.caption("All answers are computed from the selected assets, dates and settings. "
+               "Change the sidebar to update them.")

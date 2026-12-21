@@ -30,7 +30,7 @@ def _download_close(tickers: list[str], start: str, end: str | None) -> pd.DataF
     yf.set_tz_cache_location(str(cache_dir))
 
     close = None
-    for attempt in range(2):
+    for _attempt in range(2):
         raw = yf.download(
             tickers, start=start, end=end, auto_adjust=True, progress=False,
             group_by="column", threads=False,

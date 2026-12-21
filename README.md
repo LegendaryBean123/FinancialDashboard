@@ -1,5 +1,7 @@
 # 📈 Financial Market & Risk Dashboard
 
+[![CI](https://github.com/LegendaryBean123/FinancialDashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/LegendaryBean123/FinancialDashboard/actions/workflows/ci.yml)
+
 **An interactive dashboard that compares the return and risk of six ETFs with the S&P 500 over the past decade. Written in Python, pandas and NumPy.**
 
 It downloads ten years of market data and works out the returns and risks of each fund. It then answers four questions an investor would ask, in plain English:
@@ -198,8 +200,10 @@ To analyse different funds, edit `ASSETS` in `config.py` and click **Refresh dat
 ├── metrics.py        # Return and risk calculations
 ├── stress.py         # Crisis detection and correlation comparison
 ├── insights.py       # Writes the plain-English answers
-├── tests/            # Automated tests
+├── tests/            # Automated tests (run by CI on every push)
 ├── data/             # Saved price data (a snapshot is included so the app works offline)
+├── .github/workflows/ci.yml  # Lint + tests on GitHub Actions
+├── pyproject.toml    # pytest and ruff settings
 └── requirements.txt
 ```
 
@@ -210,10 +214,21 @@ The calculations (`metrics.py`, `stress.py`) are kept separate from the dashboar
 ## Testing
 
 ```bash
-pytest
+python -m pytest        # run the tests
+python -m ruff check .  # lint (pip install ruff first)
 ```
 
-The tests check each calculation against small example series with known answers. For example, a price that halves and then recovers must show a −50% drawdown. The results were also checked against real market history, such as the S&P 500's roughly −34% fall during the COVID crash.
+| File | What it checks |
+|---|---|
+| `tests/test_metrics.py` | Each return and risk calculation against small series with known answers. For example, a price that halves and then recovers must show a −50% drawdown |
+| `tests/test_stress.py` | Crisis masks, calm vs stress correlations and the per-window comparison |
+| `tests/test_insights.py` | The wording of the four plain-English answers |
+| `tests/test_data.py` | Caching, refresh and the risk-free fallback, with the download replaced so no network is needed |
+| `tests/test_app.py` | Runs the whole dashboard with Streamlit's `AppTest` on the saved data and checks each tab and control works |
+
+The results were also checked against real market history, such as the S&P 500's roughly −34% fall during the COVID crash.
+
+**Continuous integration:** every push and pull request runs the linter and the full test suite on Python 3.12 and 3.14 with [GitHub Actions](.github/workflows/ci.yml).
 
 ---
 
@@ -226,7 +241,7 @@ Contributions are welcome. To suggest a change:
    - Put calculations in `metrics.py` or `stress.py`, not in `app.py`
    - Give new functions a short docstring
    - Add a test in `tests/` for any new calculation
-3. **Run the tests** with `pytest` and make sure they all pass
+3. **Run the tests** with `python -m pytest` and the linter with `python -m ruff check .`, and make sure both pass (CI runs them too)
 4. **Open a pull request** describing what you changed and why
 
 For larger changes, please open an issue first so we can discuss the approach.

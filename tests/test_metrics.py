@@ -1,13 +1,9 @@
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import metrics  # noqa: E402
-import stress  # noqa: E402
+import metrics
+import stress
 
 IDX = pd.bdate_range("2020-01-01", periods=252)
 
@@ -87,3 +83,76 @@ def test_summary_table_shape():
     assert list(s.index) == ["A", "B", "SPY"]
     assert {"CAGR", "Sharpe", "Max drawdown", "Beta"}.issubset(s.columns)
     assert s.loc["SPY", "Beta"] == pytest.approx(1.0)
+
+
+def test_daily_returns_simple_and_log():
+    prices = pd.DataFrame({"A": [100.0, 110.0, 99.0]}, index=IDX[:3])
+    simple = metrics.daily_returns(prices)
+    log = metrics.daily_returns(prices, log=True)
+    assert simple["A"].tolist() == pytest.approx([0.10, -0.10])
+    assert log["A"].tolist() == pytest.approx([np.log(1.1), np.log(0.9)])
+
+
+def test_cagr_over_two_years():
+    idx = pd.bdate_range("2020-01-01", periods=504)
+    r = pd.Series(0.0005, index=idx)
+    assert metrics.cagr(r) == pytest.approx(1.0005**252 - 1)
+
+
+def test_max_drawdown_day_counts():
+    prices = pd.Series([100, 80, 50, 75, 100, 105], index=IDX[:6], dtype=float)
+    mdd = metrics.max_drawdown(prices.pct_change().dropna())
+    assert mdd["peak"] == IDX[0]
+    assert mdd["days_peak_to_trough"] == (IDX[2] - IDX[0]).days
+    assert mdd["days_to_recover"] == (IDX[4] - IDX[2]).days
+
+
+def test_sortino_hand_calculation():
+    r = pd.Series([0.01, -0.02, 0.015, -0.005, 0.0], index=IDX[:5])
+    rf = 0.0001
+    ex = np.array(r) - rf
+    downside = np.sqrt((np.minimum(ex, 0) ** 2).mean())
+    expected = ex.mean() / downside * np.sqrt(252)
+    assert metrics.sortino_ratio(r, rf) == pytest.approx(expected)
+
+
+def test_sortino_beats_sharpe_when_volatility_is_upside():
+    # Same mean, but r_up's volatility comes from big gains, not losses
+    r_up = pd.Series([0.05, -0.01, -0.01, -0.01, -0.01] * 50, index=IDX[:250])
+    assert metrics.sortino_ratio(r_up) > metrics.sharpe_ratio(r_up)
+
+
+def test_information_ratio():
+    rng = np.random.default_rng(3)
+    b = pd.Series(rng.normal(0.0004, 0.01, 252), index=IDX)
+    active = pd.Series(rng.normal(0.0002, 0.002, 252), index=IDX)
+    expected = active.mean() / active.std() * np.sqrt(252)
+    assert metrics.information_ratio(b + active, b) == pytest.approx(expected)
+    assert np.isnan(metrics.information_ratio(b, b))
+
+
+def test_alpha_of_constant_outperformance():
+    rng = np.random.default_rng(4)
+    m = pd.Series(rng.normal(0.0004, 0.01, 252), index=IDX)
+    # Beta 1 plus 1bp a day of extra return -> alpha of about 252bp a year
+    assert metrics.alpha(m + 0.0001, m) == pytest.approx(0.0252)
+
+
+def test_rolling_volatility_constant_and_length():
+    r = pd.DataFrame({"A": 0.001}, index=IDX)
+    vol = metrics.rolling_volatility(r, window=20)
+    assert len(vol) == len(IDX) - 19
+    assert vol["A"].abs().max() == pytest.approx(0.0, abs=1e-12)
+
+
+def test_rolling_beta_and_correlation_of_scaled_series():
+    rng = np.random.default_rng(5)
+    m = pd.Series(rng.normal(0, 0.01, 252), index=IDX)
+    r = pd.DataFrame({"M": m, "L": 2 * m, "I": -m})
+    beta = metrics.rolling_beta(r, "M", window=30)
+    corr = metrics.rolling_correlation(r, "M", window=30)
+    assert list(beta.columns) == ["L", "I"]
+    assert np.allclose(beta["L"], 2.0)
+    assert np.allclose(beta["I"], -1.0)
+    assert np.allclose(corr["L"], 1.0)
+    assert np.allclose(corr["I"], -1.0)
