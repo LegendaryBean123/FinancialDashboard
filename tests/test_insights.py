@@ -29,13 +29,23 @@ def test_q1_names_best_non_benchmark_and_gap():
     text = insights.q1_highest_return(_summary(BASE), "SPY")
     assert text.startswith("**AAA** had the highest return: +200.0% total")
     assert "+15.0% a year" in text
-    assert "beat it by +5.0 percentage points a year" in text
+    assert "so AAA beat it by 5.0 percentage points a year." in text
 
 
-def test_q1_ignores_benchmark_even_if_it_is_best():
+def test_q1_benchmark_beats_every_fund():
     rows = {**BASE, "SPY": {**BASE["SPY"], "Total return": 9.0, "CAGR": 0.30}}
     text = insights.q1_highest_return(_summary(rows), "SPY")
-    assert text.startswith("**AAA**")
+    assert text.startswith("**AAA**")  # still names the best fund, not the benchmark
+    assert "so AAA trailed it by 15.0 percentage points a year" in text
+    assert "none of the selected funds beat the benchmark" in text
+    assert "beat it by" not in text and "-" not in text.split("so AAA")[1]
+
+
+def test_q1_gap_that_rounds_to_zero():
+    rows = {**BASE, "SPY": {**BASE["SPY"], "CAGR": 0.1502}}  # AAA is 0.02pp behind
+    text = insights.q1_highest_return(_summary(rows), "SPY")
+    assert "so AAA matched it, to within 0.1 percentage points a year." in text
+    assert "beat it" not in text and "trailed" not in text
 
 
 def test_q2_not_yet_recovered():

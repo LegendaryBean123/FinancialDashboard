@@ -21,9 +21,15 @@ def q1_highest_return(summary: pd.DataFrame, bench: str) -> str:
             f"or {_pct(row['CAGR'])} a year (CAGR).")
     if bench in summary.index and best != bench:
         b = summary.loc[bench]
-        text += (f" The benchmark {bench} returned {_pct(b['Total return'])} "
-                 f"({_pct(b['CAGR'])} a year), so {best} beat it by "
-                 f"{(row['CAGR'] - b['CAGR']) * 100:+.1f} percentage points a year.")
+        gap_pp = (row["CAGR"] - b["CAGR"]) * 100
+        text += f" The benchmark {bench} returned {_pct(b['Total return'])} ({_pct(b['CAGR'])} a year), so "
+        if round(gap_pp, 1) > 0:
+            text += f"{best} beat it by {gap_pp:.1f} percentage points a year."
+        elif round(gap_pp, 1) < 0:
+            text += (f"{best} trailed it by {-gap_pp:.1f} percentage points a year: "
+                     f"none of the selected funds beat the benchmark.")
+        else:
+            text += f"{best} matched it, to within 0.1 percentage points a year."
     return text
 
 
