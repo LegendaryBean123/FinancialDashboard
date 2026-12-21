@@ -9,7 +9,7 @@ It downloads ten years of market data and works out the returns and risks of eac
 > 3. Did the highest-return asset also have the best risk-adjusted performance?
 > 4. How did correlations change during periods of market stress?
 
-[Dashboard overview](docs/screenshot-overview.jpeg)
+![Dashboard overview](docs/screenshot-overview.jpeg)
 
 
 ## Table of Contents
@@ -82,7 +82,7 @@ The answers are calculated from live data, so they stay current. Change the fund
 - **Plain-English answers:** a tab that answers the four questions, written from the current data.
 - **Interactive controls:** choose funds, dates, risk-free rate, rolling window and crisis threshold.
 - **Export:** download the summary table as a CSV.
-- **Works offline after the first run:** data is saved locally, so the dashboard loads fast without re-downloading.
+- **Works offline:** a snapshot of the data is included in `data/`, and fresh downloads are saved there too, so the dashboard loads fast without re-downloading.
 
 ---
 
@@ -104,14 +104,14 @@ The answers are calculated from live data, so they stay current. Change the fund
 ### Prerequisites
 
 - Python 3.12 or newer
-- An internet connection for the first data download
+- An internet connection to download up-to-date prices (the included snapshot works without one)
 
 ### Installation
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/<your-username>/<repo-name>.git
-cd <repo-name>
+git clone https://github.com/LegendaryBean123/Quant.git
+cd Quant
 
 # 2. Create a virtual environment
 python -m venv .venv
@@ -132,7 +132,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The dashboard opens in your browser at **http://localhost:8501**. The first launch downloads about ten years of prices, which takes a few seconds.
+The dashboard opens in your browser at **http://localhost:8501**. When the saved data is more than 24 hours old, the app downloads about ten years of fresh prices, which takes a few seconds.
 
 ---
 
@@ -199,7 +199,7 @@ To analyse different funds, edit `ASSETS` in `config.py` and click **Refresh dat
 ├── stress.py         # Crisis detection and correlation comparison
 ├── insights.py       # Writes the plain-English answers
 ├── tests/            # Automated tests
-├── data/             # Saved price data (created on first run)
+├── data/             # Saved price data (a snapshot is included so the app works offline)
 └── requirements.txt
 ```
 
@@ -243,6 +243,6 @@ This project is released under the **MIT License**. You're free to use, change a
 
 ## Support & Contact
 
-- **Bugs and feature requests:** [open an issue](https://github.com/<your-username>/<repo-name>/issues)
-- **Questions and ideas:** [GitHub Discussions](https://github.com/<your-username>/<repo-name>/discussions)
-- **Contact:** [LinkedIn](https://www.linkedin.com/in/<your-profile>) · [GitHub](https://github.com/<your-username>)
+- **Bugs and feature requests:** [open an issue](https://github.com/LegendaryBean123/Quant/issues)
+- **Questions and ideas:** [GitHub Discussions](https://github.com/LegendaryBean123/Quant/discussions)
+- **Contact:** [GitHub](https://github.com/LegendaryBean123)

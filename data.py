@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -74,10 +75,14 @@ def load_prices(
     return prices[tickers].dropna(how="any")
 
 
-def load_risk_free(index: pd.DatetimeIndex, refresh: bool = False) -> pd.Series:
+def load_risk_free_with_status(
+    index: pd.DatetimeIndex, refresh: bool = False
+) -> tuple[pd.Series, str | None]:
     """Daily risk-free rate from the 13-week T-bill (^IRX), aligned to `index`.
 
-    Falls back to a constant annual rate if the download fails.
+    Returns `(rf, fallback_reason)`. If the T-bill data can't be loaded, `rf` is the
+    constant `config.RF_FALLBACK_ANNUAL` rate and `fallback_reason` says why;
+    otherwise `fallback_reason` is None.
     """
     config.DATA_DIR.mkdir(exist_ok=True)
     cache = config.DATA_DIR / "rf.csv"
@@ -89,12 +94,27 @@ def load_risk_free(index: pd.DatetimeIndex, refresh: bool = False) -> pd.Series:
             irx.to_frame("IRX").to_csv(cache)
         annual = irx.reindex(index, method="ffill").ffill().bfill() / 100.0
         if annual.isna().all():
-            raise RuntimeError("empty ^IRX series")
-    except Exception:
-        return constant_risk_free(index, config.RF_FALLBACK_ANNUAL)
+            raise RuntimeError(f"empty {config.RF_TICKER} series")
+    except Exception as exc:
+        return constant_risk_free(index, config.RF_FALLBACK_ANNUAL), f"{type(exc).__name__}: {exc}"
     daily = (1 + annual) ** (1 / config.TRADING_DAYS) - 1
     daily.name = "rf"
-    return daily
+    return daily, None
+
+
+def load_risk_free(index: pd.DatetimeIndex, refresh: bool = False) -> pd.Series:
+    """Daily risk-free rate from the 13-week T-bill (^IRX), aligned to `index`.
+
+    Falls back to a constant annual rate, with a warning, if the data can't be loaded.
+    """
+    rf, reason = load_risk_free_with_status(index, refresh)
+    if reason is not None:
+        warnings.warn(
+            f"Could not load {config.RF_TICKER} ({reason}); using a constant "
+            f"{config.RF_FALLBACK_ANNUAL:.2%} annual risk-free rate instead.",
+            stacklevel=2,
+        )
+    return rf
 
 
 def constant_risk_free(index: pd.DatetimeIndex, annual_rate: float) -> pd.Series:

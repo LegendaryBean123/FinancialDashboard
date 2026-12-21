@@ -25,9 +25,10 @@ def get_prices(refresh_token: int) -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner="Downloading T-bill rates…")
-def get_rf_full(refresh_token: int) -> pd.Series:
+def get_rf_full(refresh_token: int) -> tuple[pd.Series, str | None]:
+    """(daily risk-free series, reason it fell back to a constant rate or None)."""
     idx = get_prices(refresh_token).index
-    return data.load_risk_free(idx, refresh=refresh_token > 0)
+    return data.load_risk_free_with_status(idx, refresh=refresh_token > 0)
 
 
 if "refresh" not in st.session_state:
@@ -78,7 +79,15 @@ if len(prices) < window + 5:
     st.stop()
 
 r = metrics.daily_returns(prices)
-rf = data.constant_risk_free(r.index, rf_const) if rf_const is not None else get_rf_full(st.session_state.refresh).reindex(r.index).ffill()
+rf_fallback_reason = None
+if rf_const is not None:
+    rf = data.constant_risk_free(r.index, rf_const)
+    rf_label = f"constant {rf_const:.2%}"
+else:
+    rf_full, rf_fallback_reason = get_rf_full(st.session_state.refresh)
+    rf = rf_full.reindex(r.index).ffill()
+    rf_label = (f"constant {config.RF_FALLBACK_ANNUAL:.2%} (T-bill data unavailable)"
+                if rf_fallback_reason else "13-week T-bill")
 summary = metrics.summary_table(r, rf, bench)
 asset_summary = summary.drop(index=bench)
 
@@ -118,8 +127,15 @@ st.title("Financial Market & Risk Dashboard")
 st.caption(
     f"{len(assets)} ETFs vs {bench}, {r.index.min():%d %b %Y} – {r.index.max():%d %b %Y} "
     f"({len(r):,} trading days). Prices are adjusted for dividends and splits. "
-    f"Risk-free rate: {'constant ' + format(rf_const, '.2%') if rf_const is not None else '13-week T-bill'}."
+    f"Risk-free rate: {rf_label}."
 )
+if rf_fallback_reason:
+    st.warning(
+        f"Couldn't load the 13-week T-bill rate ({config.RF_TICKER}), so a constant "
+        f"{config.RF_FALLBACK_ANNUAL:.2%} annual rate is being used instead. Sharpe, Sortino "
+        f"and alpha are affected. Try **Refresh data from Yahoo**, or choose a constant rate "
+        f"in the sidebar.\n\nDetails: `{rf_fallback_reason}`"
+    )
 
 tab_over, tab_risk, tab_bench, tab_corr, tab_ans = st.tabs(
     ["Overview", "Risk", "Benchmark", "Correlations", "Answers"]
