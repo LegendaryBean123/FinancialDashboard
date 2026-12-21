@@ -110,8 +110,8 @@ The answers are calculated from live data, so they stay current. Change the fund
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/LegendaryBean123/Quant.git
-cd Quant
+git clone https://github.com/LegendaryBean123/FinancialDashboard.git
+cd FinancialDashboard
 
 # 2. Create a virtual environment
 python -m venv .venv
@@ -243,6 +243,6 @@ This project is released under the **MIT License**. You're free to use, change a
 
 ## Support & Contact
 
-- **Bugs and feature requests:** [open an issue](https://github.com/LegendaryBean123/Quant/issues)
-- **Questions and ideas:** [GitHub Discussions](https://github.com/LegendaryBean123/Quant/discussions)
+- **Bugs and feature requests:** [open an issue](https://github.com/LegendaryBean123/FinancialDashboard/issues)
+- **Questions and ideas:** [GitHub Discussions](https://github.com/LegendaryBean123/FinancialDashboard/discussions)
 - **Contact:** [GitHub](https://github.com/LegendaryBean123)
