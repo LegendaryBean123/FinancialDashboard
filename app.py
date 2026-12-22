@@ -16,15 +16,21 @@ st.set_page_config(page_title="Market & Risk Dashboard", layout="wide")
 
 
 # ---------- data loading (cached) ----------
-@st.cache_data(show_spinner="Downloading prices…")
-def get_prices(refresh_token: int) -> pd.DataFrame:
-    return data.load_prices(config.ALL_TICKERS, config.START_DATE, None, refresh=refresh_token > 0)
+# Re-check hourly: cheap when the saved CSVs are fresh, and a long-running server
+# (e.g. Streamlit Community Cloud) picks up new prices once they're out of date.
+DATA_TTL_SECONDS = 3600
 
 
-@st.cache_data(show_spinner="Downloading T-bill rates…")
+@st.cache_data(show_spinner="Downloading prices…", ttl=DATA_TTL_SECONDS)
+def get_prices(refresh_token: int) -> tuple[pd.DataFrame, str | None]:
+    """(prices, reason saved prices were used because a download failed, or None)."""
+    return data.load_prices_with_status(config.ALL_TICKERS, config.START_DATE, None, refresh=refresh_token > 0)
+
+
+@st.cache_data(show_spinner="Downloading T-bill rates…", ttl=DATA_TTL_SECONDS)
 def get_rf_full(refresh_token: int) -> tuple[pd.Series, str | None]:
     """(daily risk-free series, reason it fell back to a constant rate or None)."""
-    idx = get_prices(refresh_token).index
+    idx = get_prices(refresh_token)[0].index
     return data.load_risk_free_with_status(idx, refresh=refresh_token > 0)
 
 
@@ -38,8 +44,8 @@ if st.sidebar.button("Refresh data from Yahoo"):
     st.cache_data.clear()
 
 try:
-    all_prices = get_prices(st.session_state.refresh)
-except Exception as exc:  # network failure with no cache
+    all_prices, prices_stale_reason = get_prices(st.session_state.refresh)
+except Exception as exc:  # network failure with no saved prices
     st.error(f"Could not load prices: {exc}")
     st.stop()
 
@@ -126,6 +132,12 @@ st.caption(
     f"({len(r):,} trading days). Prices are adjusted for dividends and splits. "
     f"Risk-free rate: {rf_label}."
 )
+if prices_stale_reason:
+    st.warning(
+        f"Showing saved prices up to {all_prices.index.max():%d %b %Y}: fresh prices couldn't be "
+        f"downloaded from Yahoo Finance. Try **Refresh data from Yahoo** later.\n\n"
+        f"Details: `{prices_stale_reason}`"
+    )
 if rf_fallback_reason:
     st.warning(
         f"Couldn't load the 13-week T-bill rate ({config.RF_TICKER}), so a constant "

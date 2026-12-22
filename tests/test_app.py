@@ -1,4 +1,5 @@
 """Smoke tests: run the whole Streamlit app against the data snapshot in data/."""
+import shutil
 from pathlib import Path
 
 import pytest
@@ -49,11 +50,22 @@ def test_app_answers_all_four_questions():
     assert len(questions) == 4
 
 
-def test_app_warns_when_tbill_rate_unavailable(monkeypatch):
-    monkeypatch.setattr(data, "_cache_is_fresh", lambda path: path.name != "rf.csv" and path.exists())
+def test_app_warns_when_tbill_rate_unavailable(monkeypatch, tmp_path):
+    # Saved prices but no saved T-bill data, and the download fails
+    shutil.copy(config.DATA_DIR / "prices.csv", tmp_path / "prices.csv")
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     at = run_app()
     assert any("Couldn't load the 13-week T-bill rate" in w.value for w in at.warning)
     assert "T-bill data unavailable" in _risk_free_caption(at)
+
+
+def test_app_uses_saved_data_when_downloads_fail(monkeypatch):
+    # Saved data is out of date and Yahoo is unreachable (common on shared cloud hosts)
+    monkeypatch.setattr(data, "_cache_is_fresh", lambda path: False)
+    at = run_app()
+    assert any("Showing saved prices up to" in w.value for w in at.warning)
+    assert not any("T-bill" in w.value for w in at.warning)  # saved T-bill data used, not the constant
+    assert _risk_free_caption(at).endswith("Risk-free rate: 13-week T-bill.")
 
 
 def test_app_constant_risk_free_rate():

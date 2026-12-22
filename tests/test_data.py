@@ -191,3 +191,59 @@ def test_risk_free_downloads_back_to_index_start(empty_data_dir, monkeypatch):
 
     data.load_risk_free_with_status(idx)
     assert len(starts) == 1
+
+
+# ---------- saved data when a download fails ----------
+
+
+def _offline(*args, **kwargs):
+    raise RuntimeError("Too Many Requests")
+
+
+def _save_prices(folder, periods=30):
+    idx = pd.bdate_range("2016-01-04", periods=periods)
+    pd.DataFrame({t: 100.0 for t in config.ALL_TICKERS}, index=idx).to_csv(folder / "prices.csv")
+    return idx
+
+
+@pytest.mark.parametrize("refresh", [False, True])
+def test_prices_fall_back_to_saved_when_download_fails(empty_data_dir, monkeypatch, refresh):
+    idx = _save_prices(empty_data_dir)
+    monkeypatch.setattr(config, "CACHE_MAX_AGE_HOURS", 0)  # saved prices are out of date
+    monkeypatch.setattr(data, "_download_close", _offline)
+
+    prices, reason = data.load_prices_with_status(["SPY"], start="2016-01-01", refresh=refresh)
+    assert prices.index.max() == idx[-1]
+    assert "Too Many Requests" in reason
+
+    with pytest.warns(UserWarning, match="using saved prices up to"):
+        data.load_prices(["SPY"], start="2016-01-01", refresh=refresh)
+
+
+def test_prices_raise_when_download_fails_and_nothing_saved(empty_data_dir, monkeypatch):
+    monkeypatch.setattr(data, "_download_close", _offline)
+    with pytest.raises(RuntimeError, match="Too Many Requests"):
+        data.load_prices_with_status(["SPY"], start="2016-01-01")
+
+
+def test_prices_raise_when_saved_data_lacks_ticker(empty_data_dir, monkeypatch):
+    _save_prices(empty_data_dir)
+    monkeypatch.setattr(data, "_download_close", _offline)
+    with pytest.raises(RuntimeError):
+        data.load_prices_with_status(["XYZ"], start="2016-01-01")
+
+
+def test_fresh_download_has_no_stale_reason(downloads):
+    _, reason = data.load_prices_with_status(["SPY"], start="2016-01-01")
+    assert reason is None
+
+
+def test_risk_free_uses_saved_tbill_data_when_download_fails(empty_data_dir, monkeypatch):
+    pd.DataFrame({"IRX": 5.0}, index=IDX).to_csv(empty_data_dir / "rf.csv")
+    monkeypatch.setattr(config, "CACHE_MAX_AGE_HOURS", 0)
+    monkeypatch.setattr(data, "_download_close", _offline)
+
+    later = pd.bdate_range(IDX[0], periods=15)  # runs past the saved data: last rate carried forward
+    rf, reason = data.load_risk_free_with_status(later)
+    assert reason is None
+    assert rf.iloc[-1] == pytest.approx(1.05 ** (1 / config.TRADING_DAYS) - 1)

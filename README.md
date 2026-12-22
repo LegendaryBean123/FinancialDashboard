@@ -136,6 +136,16 @@ streamlit run app.py
 
 The dashboard opens in your browser at **http://localhost:8501**. When the saved data is more than 24 hours old, the app downloads about ten years of fresh prices, which takes a few seconds.
 
+### Deploy your own copy
+
+The app runs on [Streamlit Community Cloud](https://share.streamlit.io) with no changes:
+
+1. Sign in with GitHub and click **Create app**, then choose to deploy from a GitHub repository
+2. Pick this repository, branch `main` and main file `app.py`
+3. Under **Advanced settings**, choose Python 3.12 or newer, then click **Deploy**
+
+Cloud servers are sometimes blocked by Yahoo Finance. If a download fails, the app shows the saved prices in `data/` with a notice, rather than an error.
+
 ---
 
 ## Usage

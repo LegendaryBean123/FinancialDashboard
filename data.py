@@ -77,13 +77,17 @@ def _download_close(tickers: list[str], start: str, end: str | None) -> pd.DataF
     return close
 
 
-def load_prices(
+def load_prices_with_status(
     tickers: list[str] | None = None,
     start: str = config.START_DATE,
     end: str | None = config.END_DATE,
     refresh: bool = False,
-) -> pd.DataFrame:
+) -> tuple[pd.DataFrame, str | None]:
     """Adjusted close prices (dividends included), aligned on common dates.
+
+    Returns `(prices, stale_reason)`. If a download is needed but fails and saved
+    prices exist, the saved prices are returned and `stale_reason` says why;
+    otherwise `stale_reason` is None. With no usable saved prices, the error is raised.
 
     `start` may be earlier than `config.START_DATE`; the cache is extended back to it.
     """
@@ -94,21 +98,50 @@ def load_prices(
 
     # Always cache at least back to START_DATE, so a later request still hits it
     fetch_start = min(start_ts, pd.Timestamp(config.START_DATE))
-    prices = None
-    if not refresh and _cache_is_fresh(cache):
-        cached = pd.read_csv(cache, index_col=0, parse_dates=True)
-        if set(tickers).issubset(cached.columns) and _covers(cache, cached, start_ts):
-            prices = cached
-        else:  # re-downloading for new tickers: don't lose history the cache already had
-            fetch_start = min(fetch_start, _covered_start(cache, cached))
+    cached = pd.read_csv(cache, index_col=0, parse_dates=True) if cache.exists() else None
+    has_tickers = cached is not None and set(tickers).issubset(cached.columns)
+    prices, stale_reason = None, None
+    if not refresh and has_tickers and _cache_is_fresh(cache) and _covers(cache, cached, start_ts):
+        prices = cached
     if prices is None:
-        prices = _download_close(sorted(set(tickers) | set(config.ALL_TICKERS)), f"{fetch_start:%Y-%m-%d}", None)
-        _write_cache(cache, prices, fetch_start)
+        if cached is not None:  # re-downloading: don't lose history the cache already had
+            fetch_start = min(fetch_start, _covered_start(cache, cached))
+        try:
+            prices = _download_close(
+                sorted(set(tickers) | set(config.ALL_TICKERS)), f"{fetch_start:%Y-%m-%d}", None
+            )
+            _write_cache(cache, prices, fetch_start)
+        except Exception as exc:
+            if not has_tickers:
+                raise
+            prices = cached
+            stale_reason = f"{type(exc).__name__}: {exc}"
 
     prices = prices.loc[prices.index >= start_ts]
     if end:
         prices = prices.loc[prices.index <= pd.Timestamp(end)]
-    return prices[tickers].dropna(how="any")
+    return prices[tickers].dropna(how="any"), stale_reason
+
+
+def load_prices(
+    tickers: list[str] | None = None,
+    start: str = config.START_DATE,
+    end: str | None = config.END_DATE,
+    refresh: bool = False,
+) -> pd.DataFrame:
+    """Adjusted close prices (dividends included), aligned on common dates.
+
+    If a download fails, saved prices are used with a warning. `start` may be
+    earlier than `config.START_DATE`; the cache is extended back to it.
+    """
+    prices, stale_reason = load_prices_with_status(tickers, start, end, refresh)
+    if stale_reason is not None:
+        warnings.warn(
+            f"Could not download fresh prices ({stale_reason}); using saved prices up to "
+            f"{prices.index.max():%Y-%m-%d}.",
+            stacklevel=2,
+        )
+    return prices
 
 
 def load_risk_free_with_status(
@@ -116,7 +149,8 @@ def load_risk_free_with_status(
 ) -> tuple[pd.Series, str | None]:
     """Daily risk-free rate from the 13-week T-bill (^IRX), aligned to `index`.
 
-    Returns `(rf, fallback_reason)`. If the T-bill data can't be loaded, `rf` is the
+    Returns `(rf, fallback_reason)`. If a download fails, saved T-bill data is used
+    (the last rate carried forward). If there's no saved data either, `rf` is the
     constant `config.RF_FALLBACK_ANNUAL` rate and `fallback_reason` says why;
     otherwise `fallback_reason` is None.
     """
@@ -125,16 +159,20 @@ def load_risk_free_with_status(
     # Download back to the first date needed, so early dates get real rates, not a back-fill
     fetch_start = min(pd.Timestamp(config.START_DATE), index.min()) if len(index) else pd.Timestamp(config.START_DATE)
     try:
+        cached = pd.read_csv(cache, index_col=0, parse_dates=True) if cache.exists() else None
         irx = None
-        if not refresh and _cache_is_fresh(cache):
-            cached = pd.read_csv(cache, index_col=0, parse_dates=True)
-            if _covers(cache, cached, fetch_start):
-                irx = cached.iloc[:, 0]
-            else:
-                fetch_start = min(fetch_start, _covered_start(cache, cached))
+        if not refresh and cached is not None and _cache_is_fresh(cache) and _covers(cache, cached, fetch_start):
+            irx = cached.iloc[:, 0]
         if irx is None:
-            irx = _download_close([config.RF_TICKER], f"{fetch_start:%Y-%m-%d}", None).iloc[:, 0]
-            _write_cache(cache, irx.to_frame("IRX"), fetch_start)
+            if cached is not None:
+                fetch_start = min(fetch_start, _covered_start(cache, cached))
+            try:
+                irx = _download_close([config.RF_TICKER], f"{fetch_start:%Y-%m-%d}", None).iloc[:, 0]
+                _write_cache(cache, irx.to_frame("IRX"), fetch_start)
+            except Exception:
+                if cached is None or cached.empty:
+                    raise
+                irx = cached.iloc[:, 0]  # saved T-bill data beats a made-up constant
         annual = irx.reindex(index, method="ffill").ffill().bfill() / 100.0
         if annual.isna().all():
             raise RuntimeError(f"empty {config.RF_TICKER} series")
