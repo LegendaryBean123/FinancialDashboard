@@ -182,6 +182,7 @@ Defaults are in [`config.py`](config.py). Most of them can also be changed from 
 | `START_DATE` | 2016-01-01 | Start of the price history |
 | `RF_TICKER` | ^IRX | Risk-free rate source (13-week US Treasury bill) |
 | `RF_FALLBACK_ANNUAL` | 2% | Rate used if the Treasury data can't be downloaded |
+| `HEDGE_ASSETS` | TLT, GLD | Funds whose crisis-by-crisis correlation with the benchmark is spelled out in the Answers tab |
 | `ROLLING_WINDOW` | 60 days | Window for rolling volatility, beta and correlation |
 | `STRESS_DRAWDOWN_THRESHOLD` | −10% | How far the S&P 500 must fall to count as "stress" |
 | `STRESS_WINDOWS` | 2018, 2020, 2022 | Named crisis periods |

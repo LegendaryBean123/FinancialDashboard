@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-TRADING_DAYS = 252
+from config import TRADING_DAYS
 
 
 def daily_returns(prices: pd.DataFrame, log: bool = False) -> pd.DataFrame:
@@ -43,11 +43,18 @@ def drawdown_series(r):
     return w / w.cummax() - 1
 
 
-def max_drawdown(r: pd.Series) -> dict:
-    """Worst peak-to-trough fall, with peak, trough and recovery dates."""
+def max_drawdown(r: pd.Series, start: pd.Timestamp | None = None) -> dict:
+    """Worst peak-to-trough fall, with peak, trough and recovery dates.
+
+    `start` is the date of the price the first return is measured from (the first
+    row of the price data). A fall on the first day is measured from it, so it can
+    be the peak. If not given, the business day before the first return is used.
+    """
     w = wealth_index(r)
+    if start is None or pd.Timestamp(start) >= w.index[0]:
+        start = w.index[0] - pd.offsets.BDay(1)
     # Include a starting value of 1 so a fall on day one counts as a drawdown
-    w = pd.concat([pd.Series([1.0], index=[w.index[0] - pd.Timedelta(days=1)]), w])
+    w = pd.concat([pd.Series([1.0], index=[pd.Timestamp(start)]), w])
     dd = w / w.cummax() - 1
     trough = dd.idxmin()
     peak = w.loc[:trough].idxmax()
@@ -82,8 +89,9 @@ def sortino_ratio(r, rf=0.0, periods: int = TRADING_DAYS):
     return ex.mean() / downside * np.sqrt(periods)
 
 
-def beta(r: pd.Series, bench: pd.Series) -> float:
-    df = pd.concat([r, bench], axis=1).dropna()
+def beta(r: pd.Series, bench: pd.Series, rf=0.0) -> float:
+    """CAPM beta: slope of the asset's excess returns on the benchmark's."""
+    df = pd.concat([_excess(r, rf), _excess(bench, rf)], axis=1).dropna()
     cov = np.cov(df.iloc[:, 0], df.iloc[:, 1], ddof=1)
     return float(cov[0, 1] / cov[1, 1])
 
@@ -91,7 +99,7 @@ def beta(r: pd.Series, bench: pd.Series) -> float:
 def alpha(r: pd.Series, bench: pd.Series, rf=0.0, periods: int = TRADING_DAYS) -> float:
     """Annualised Jensen's alpha: mean(ex_i - beta * ex_m) * periods."""
     ex_i, ex_m = _excess(r, rf), _excess(bench, rf)
-    b = beta(ex_i, ex_m)
+    b = beta(r, bench, rf)
     return float((ex_i - b * ex_m).mean() * periods)
 
 
@@ -125,11 +133,15 @@ def rolling_beta(r: pd.DataFrame, base: str, window: int = 60) -> pd.DataFrame:
     return cov.div(var, axis=0).dropna(how="all")
 
 
-def summary_table(r: pd.DataFrame, rf, bench: str) -> pd.DataFrame:
+def summary_table(r: pd.DataFrame, rf, bench: str, start: pd.Timestamp | None = None) -> pd.DataFrame:
+    """One row per ticker. Ratio columns are float, drawdown dates are datetime (NaT = not recovered).
+
+    `start` is the first price date, passed on to `max_drawdown`.
+    """
     rows = {}
     for t in r.columns:
         s = r[t]
-        mdd = max_drawdown(s)
+        mdd = max_drawdown(s, start)
         row = {
             "Total return": total_return(s),
             "CAGR": cagr(s),
@@ -144,11 +156,14 @@ def summary_table(r: pd.DataFrame, rf, bench: str) -> pd.DataFrame:
         if bench in r.columns:
             b = r[bench]
             row.update({
-                "Beta": beta(s, b),
+                "Beta": beta(s, b, rf),
                 "Alpha": alpha(s, b, rf),
                 "Tracking error": tracking_error(s, b),
                 "Info ratio": information_ratio(s, b) if t != bench else np.nan,
                 "Corr vs bench": float(s.corr(b)),
             })
         rows[t] = row
-    return pd.DataFrame(rows).T
+    table = pd.DataFrame.from_dict(rows, orient="index")
+    for c in ("DD peak", "DD trough", "DD recovery"):
+        table[c] = pd.to_datetime(table[c])
+    return table

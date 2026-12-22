@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 
+import config
 import insights
 import metrics
 
@@ -119,3 +120,29 @@ def test_answers_run_on_real_summary_table():
                  insights.q3_return_vs_sharpe(assets),
                  insights.q4_stress_correlations(r, mask, "SPY", {}, "x")):
         assert isinstance(text, str) and "nan" not in text.lower()
+
+
+def test_q3_rank_with_three_way_tie_for_best_sharpe():
+    rows = {
+        "AAA": {**BASE["AAA"], "Sharpe": 0.50},
+        "BBB": {**BASE["BBB"], "Sharpe": 0.90},
+        "CCC": {**BASE["BBB"], "Total return": 0.4, "Sharpe": 0.90},
+        "DDD": {**BASE["BBB"], "Total return": 0.3, "Sharpe": 0.90},
+    }
+    text = insights.q3_return_vs_sharpe(_summary(rows))
+    assert "ranks #4 of 4" in text
+
+    rows["AAA"]["Sharpe"] = 0.90  # now everyone ties for first
+    assert insights.q3_return_vs_sharpe(_summary(rows)).startswith("**Yes.**")
+
+
+def test_q4_hedges_come_from_config_or_argument(monkeypatch):
+    r, mask = _stress_returns()
+    windows = {"Spring 2020": ("2020-03-02", "2020-05-29")}
+    monkeypatch.setattr(config, "HEDGE_ASSETS", ["QQQ"])
+    text = insights.q4_stress_correlations(r, mask, "SPY", windows, "x")
+    assert "QQQ correlation with SPY by period" in text
+    assert "TLT correlation" not in text
+
+    text = insights.q4_stress_correlations(r, mask, "SPY", windows, "x", hedges=[])
+    assert "correlation with SPY by period" not in text

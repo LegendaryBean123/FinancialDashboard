@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+import config
 import stress
 
 
@@ -47,7 +48,7 @@ def q3_return_vs_sharpe(summary: pd.DataFrame) -> str:
     s = summary.astype({"Total return": float, "Sharpe": float})
     best_ret = s["Total return"].idxmax()
     best_sharpe = s["Sharpe"].idxmax()
-    ranks = s["Sharpe"].rank(ascending=False).astype(int)
+    ranks = s["Sharpe"].rank(ascending=False, method="min").astype(int)  # ties share the best rank
     if best_ret == best_sharpe:
         return (f"**Yes.** {best_ret} had both the highest return and the highest Sharpe "
                 f"ratio ({s.loc[best_ret, 'Sharpe']:.2f}), so its extra return was not just "
@@ -61,7 +62,8 @@ def q3_return_vs_sharpe(summary: pd.DataFrame) -> str:
 
 
 def q4_stress_correlations(r: pd.DataFrame, mask: pd.Series, bench: str,
-                           windows: dict, label: str) -> str:
+                           windows: dict, label: str, hedges: list[str] | None = None) -> str:
+    """`hedges` defaults to config.HEDGE_ASSETS; each one present gets a per-window line."""
     rc = stress.regime_correlations(r, mask)
     if rc["n_stress"] < 10:
         return f"Too few stress days ({rc['n_stress']}) with the current settings to compare."
@@ -84,8 +86,7 @@ def q4_stress_correlations(r: pd.DataFrame, mask: pd.Series, bench: str,
             f"({summ.loc[down, 'Calm corr vs bench']:.2f} → {summ.loc[down, 'Stress corr vs bench']:.2f})."
         )
         pw = stress.per_window_corr_vs_bench(r, windows, bench)
-        hedges = [t for t in ("TLT", "GLD") if t in pw.index]
-        for t in hedges:
+        for t in [h for h in (config.HEDGE_ASSETS if hedges is None else hedges) if h in pw.index]:
             parts = ", ".join(f"{c}: {pw.loc[t, c]:+.2f}" for c in pw.columns)
             lines.append(f"{t} correlation with {bench} by period: {parts}.")
     top = stress.top_pair_changes(rc["diff"])

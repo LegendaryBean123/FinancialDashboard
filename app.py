@@ -85,7 +85,7 @@ else:
     rf = rf_full.reindex(r.index).ffill()
     rf_label = (f"constant {config.RF_FALLBACK_ANNUAL:.2%} (T-bill data unavailable)"
                 if rf_fallback_reason else "13-week T-bill")
-summary = metrics.summary_table(r, rf, bench)
+summary = metrics.summary_table(r, rf, bench, start=prices.index[0])
 asset_summary = summary.drop(index=bench)
 
 named_mask = stress.named_window_mask(r.index, config.STRESS_WINDOWS)
@@ -140,9 +140,9 @@ tab_over, tab_risk, tab_bench, tab_corr, tab_ans = st.tabs(
 
 # ---------- Overview ----------
 with tab_over:
-    best_ret = asset_summary["Total return"].astype(float).idxmax()
-    worst_dd = asset_summary["Max drawdown"].astype(float).idxmin()
-    best_sh = asset_summary["Sharpe"].astype(float).idxmax()
+    best_ret = asset_summary["Total return"].idxmax()
+    worst_dd = asset_summary["Max drawdown"].idxmin()
+    best_sh = asset_summary["Sharpe"].idxmax()
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Highest return", best_ret, f"{asset_summary.loc[best_ret, 'Total return']:.0%} total")
     c2.metric("Worst drawdown", worst_dd, f"{asset_summary.loc[worst_dd, 'Max drawdown']:.1%}", delta_color="off")
@@ -160,8 +160,6 @@ with tab_over:
         show[c] = show[c].map(
             lambda x: pd.Timestamp(x).strftime("%Y-%m-%d") if x is not None and x == x else "not recovered"
         )
-    num = ["Total return", "CAGR", "Volatility", "Sharpe", "Sortino", "Max drawdown"]
-    show[num] = show[num].astype(float)
     st.dataframe(
         show.style.format({c: "{:.1%}" for c in ["Total return", "CAGR", "Volatility", "Max drawdown"]}
                           | {"Sharpe": "{:.2f}", "Sortino": "{:.2f}"})
@@ -177,7 +175,7 @@ with tab_risk:
                     width="stretch")
     left, right = st.columns(2)
     with left:
-        sc = summary[["CAGR", "Volatility", "Sharpe"]].astype(float).reset_index(names="Ticker")
+        sc = summary[["CAGR", "Volatility", "Sharpe"]].reset_index(names="Ticker")
         sc["size"] = sc["Sharpe"].clip(lower=0.05)
         fig = px.scatter(sc, x="Volatility", y="CAGR", text="Ticker", size="size", color="Ticker",
                          color_discrete_map=COLORS, size_max=40,
@@ -192,7 +190,7 @@ with tab_risk:
 
 # ---------- Benchmark ----------
 with tab_bench:
-    bt = asset_summary[["Beta", "Alpha", "Tracking error", "Info ratio", "Corr vs bench", "CAGR"]].astype(float)
+    bt = asset_summary[["Beta", "Alpha", "Tracking error", "Info ratio", "Corr vs bench", "CAGR"]].copy()
     bt["Excess CAGR vs SPY"] = bt["CAGR"] - float(summary.loc[bench, "CAGR"])
     st.dataframe(
         bt.drop(columns="CAGR").style.format({"Beta": "{:.2f}", "Alpha": "{:+.1%}", "Tracking error": "{:.1%}",
@@ -200,7 +198,7 @@ with tab_bench:
                                               "Excess CAGR vs SPY": "{:+.1%}"}),
         width="stretch",
     )
-    st.caption("Alpha is annualised Jensen's alpha, after the risk-free rate. "
+    st.caption("Beta and alpha use returns above the risk-free rate; alpha is annualised Jensen's alpha. "
                "Info ratio = annualised active return ÷ tracking error.")
     st.plotly_chart(line_chart(metrics.rolling_beta(r, bench, window), f"Rolling {window}-day beta vs {bench}",
                                yfmt=".2f"), width="stretch")

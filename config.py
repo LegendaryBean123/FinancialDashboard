@@ -24,6 +24,10 @@ TRADING_DAYS = 252
 RF_TICKER = "^IRX"
 RF_FALLBACK_ANNUAL = 0.02  # used if the ^IRX download fails or the user picks "constant"
 
+# Assets usually held as a hedge against stocks. Q4's answer reports how their
+# correlation with the benchmark changed in each crisis window.
+HEDGE_ASSETS = ["TLT", "GLD"]
+
 ROLLING_WINDOW = 60
 STRESS_DRAWDOWN_THRESHOLD = -0.10  # SPY drawdown below this = stress day
 

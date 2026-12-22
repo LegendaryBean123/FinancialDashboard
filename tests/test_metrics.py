@@ -156,3 +156,36 @@ def test_rolling_beta_and_correlation_of_scaled_series():
     assert np.allclose(beta["I"], -1.0)
     assert np.allclose(corr["L"], 1.0)
     assert np.allclose(corr["I"], -1.0)
+
+
+def test_max_drawdown_day_one_fall_uses_real_start_date():
+    # Prices on Fri 3 Jan and Mon 6 Jan 2020: the peak is the Friday price
+    idx = pd.to_datetime(["2020-01-06", "2020-01-07"])
+    r = pd.Series([-0.2, 0.05], index=idx)
+    assert metrics.max_drawdown(r, start=pd.Timestamp("2020-01-03"))["peak"] == pd.Timestamp("2020-01-03")
+    # Without a start date, it falls back to the previous business day (a Friday, not a Sunday)
+    assert metrics.max_drawdown(r)["peak"] == pd.Timestamp("2020-01-03")
+
+
+def test_beta_and_alpha_use_the_same_excess_return_beta():
+    rng = np.random.default_rng(6)
+    m = pd.Series(rng.normal(0.0004, 0.01, 252), index=IDX)
+    r = 1.2 * m + rng.normal(0.0001, 0.003, 252)
+    rf = pd.Series(np.linspace(0.0, 0.0002, 252), index=IDX)  # rising rate, so raw and excess beta differ
+
+    ex_r, ex_m = r - rf, m - rf
+    expected_beta = np.cov(ex_r, ex_m)[0, 1] / np.var(ex_m, ddof=1)
+    b = metrics.beta(r, m, rf)
+    assert b == pytest.approx(expected_beta)
+    assert b != pytest.approx(metrics.beta(r, m), abs=1e-6)
+    assert metrics.alpha(r, m, rf) == pytest.approx((ex_r - b * ex_m).mean() * 252)
+
+
+def test_summary_table_dtypes_and_unrecovered_drawdown():
+    r = pd.DataFrame({"A": [0.1, -0.5, 0.1], "SPY": [0.01, -0.01, 0.02]}, index=IDX[1:4])
+    s = metrics.summary_table(r, 0.0, "SPY", start=IDX[0])
+    for col in ("Total return", "Sharpe", "Max drawdown", "Beta"):
+        assert s[col].dtype == float
+    assert pd.api.types.is_datetime64_any_dtype(s["DD recovery"])
+    assert pd.isna(s.loc["A", "DD recovery"])
+    assert s.loc["SPY", "DD peak"] == IDX[1]  # up on day one, then down
