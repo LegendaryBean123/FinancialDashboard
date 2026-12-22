@@ -1,6 +1,6 @@
 # 📈 Financial Market & Risk Dashboard
 
-[![CI](https://github.com/LegendaryBean123/FinancialDashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/LegendaryBean123/FinancialDashboard/actions/workflows/ci.yml)
+[![CI](https://github.com/LegendaryBean123/FinancialDashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/LegendaryBean123/FinancialDashboard/actions/workflows/ci.yml) [![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://financialdashboard-jjtsqc3nqnzpk66dxp5m9a.streamlit.app/)
 
 **An interactive dashboard that compares the return and risk of six ETFs with the S&P 500 over the past decade. Written in Python, pandas and NumPy.**
 
@@ -10,6 +10,8 @@ It downloads ten years of market data and works out the returns and risks of eac
 > 2. Which one experienced the worst drawdown?
 > 3. Did the highest-return asset also have the best risk-adjusted performance?
 > 4. How did correlations change during periods of market stress?
+
+**▶ [Try the live dashboard](https://financialdashboard-jjtsqc3nqnzpk66dxp5m9a.streamlit.app/)**, no install needed.
 
 ![Dashboard overview](docs/screenshot-overview.jpeg)
 
