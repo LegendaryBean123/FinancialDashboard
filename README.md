@@ -167,6 +167,8 @@ summary = metrics.summary_table(returns, rf, bench="SPY")
 print(summary[["CAGR", "Volatility", "Sharpe", "Max drawdown"]])
 ```
 
+Pass `start="2010-01-01"` (or any date) to `load_prices` for a different range. Dates before 2016 work too: the saved data is extended back the first time, then reused.
+
 ---
 
 ## Configuration

@@ -21,3 +21,6 @@ Thumbs.db
 
 # Streamlit local secrets
 .streamlit/secrets.toml
+
+# Cache bookkeeping written next to the downloaded CSVs
+data/*.meta.json

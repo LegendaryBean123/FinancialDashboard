@@ -1,6 +1,7 @@
 """Price and risk-free data: download from Yahoo Finance with a local CSV cache."""
 from __future__ import annotations
 
+import json
 import time
 import warnings
 from pathlib import Path
@@ -16,6 +17,33 @@ def _cache_is_fresh(path: Path) -> bool:
         return False
     age_hours = (time.time() - path.stat().st_mtime) / 3600
     return age_hours < config.CACHE_MAX_AGE_HOURS
+
+
+def _meta_path(path: Path) -> Path:
+    return path.with_suffix(".meta.json")
+
+
+def _covered_start(path: Path, cached: pd.DataFrame) -> pd.Timestamp:
+    """Earliest date the cached download asked for.
+
+    This can be earlier than the first row when Yahoo has no older data (a fund's
+    launch date), which stops that from looking like a cache miss on every call.
+    Caches written before the metadata existed fall back to their first row.
+    """
+    try:
+        return pd.Timestamp(json.loads(_meta_path(path).read_text())["start"])
+    except (OSError, ValueError, KeyError):
+        return cached.index.min()
+
+
+def _write_cache(path: Path, df: pd.DataFrame, start: pd.Timestamp) -> None:
+    df.to_csv(path)
+    _meta_path(path).write_text(json.dumps({"start": f"{start:%Y-%m-%d}"}))
+
+
+def _covers(path: Path, cached: pd.DataFrame, start: pd.Timestamp) -> bool:
+    # A week of slack: the first trading day can fall a few days after a requested start
+    return _covered_start(path, cached) <= start + pd.Timedelta(days=7)
 
 
 def _download_close(tickers: list[str], start: str, end: str | None) -> pd.DataFrame:
@@ -55,21 +83,29 @@ def load_prices(
     end: str | None = config.END_DATE,
     refresh: bool = False,
 ) -> pd.DataFrame:
-    """Adjusted close prices (dividends included), aligned on common dates."""
+    """Adjusted close prices (dividends included), aligned on common dates.
+
+    `start` may be earlier than `config.START_DATE`; the cache is extended back to it.
+    """
     tickers = list(tickers or config.ALL_TICKERS)
+    start_ts = pd.Timestamp(start)
     config.DATA_DIR.mkdir(exist_ok=True)
     cache = config.DATA_DIR / "prices.csv"
 
+    # Always cache at least back to START_DATE, so a later request still hits it
+    fetch_start = min(start_ts, pd.Timestamp(config.START_DATE))
     prices = None
     if not refresh and _cache_is_fresh(cache):
         cached = pd.read_csv(cache, index_col=0, parse_dates=True)
-        if set(tickers).issubset(cached.columns) and cached.index.min() <= pd.Timestamp(start) + pd.Timedelta(days=7):
+        if set(tickers).issubset(cached.columns) and _covers(cache, cached, start_ts):
             prices = cached
+        else:  # re-downloading for new tickers: don't lose history the cache already had
+            fetch_start = min(fetch_start, _covered_start(cache, cached))
     if prices is None:
-        prices = _download_close(sorted(set(tickers) | set(config.ALL_TICKERS)), config.START_DATE, None)
-        prices.to_csv(cache)
+        prices = _download_close(sorted(set(tickers) | set(config.ALL_TICKERS)), f"{fetch_start:%Y-%m-%d}", None)
+        _write_cache(cache, prices, fetch_start)
 
-    prices = prices.loc[prices.index >= pd.Timestamp(start)]
+    prices = prices.loc[prices.index >= start_ts]
     if end:
         prices = prices.loc[prices.index <= pd.Timestamp(end)]
     return prices[tickers].dropna(how="any")
@@ -86,12 +122,19 @@ def load_risk_free_with_status(
     """
     config.DATA_DIR.mkdir(exist_ok=True)
     cache = config.DATA_DIR / "rf.csv"
+    # Download back to the first date needed, so early dates get real rates, not a back-fill
+    fetch_start = min(pd.Timestamp(config.START_DATE), index.min()) if len(index) else pd.Timestamp(config.START_DATE)
     try:
+        irx = None
         if not refresh and _cache_is_fresh(cache):
-            irx = pd.read_csv(cache, index_col=0, parse_dates=True).iloc[:, 0]
-        else:
-            irx = _download_close([config.RF_TICKER], config.START_DATE, None).iloc[:, 0]
-            irx.to_frame("IRX").to_csv(cache)
+            cached = pd.read_csv(cache, index_col=0, parse_dates=True)
+            if _covers(cache, cached, fetch_start):
+                irx = cached.iloc[:, 0]
+            else:
+                fetch_start = min(fetch_start, _covered_start(cache, cached))
+        if irx is None:
+            irx = _download_close([config.RF_TICKER], f"{fetch_start:%Y-%m-%d}", None).iloc[:, 0]
+            _write_cache(cache, irx.to_frame("IRX"), fetch_start)
         annual = irx.reindex(index, method="ffill").ffill().bfill() / 100.0
         if annual.isna().all():
             raise RuntimeError(f"empty {config.RF_TICKER} series")
