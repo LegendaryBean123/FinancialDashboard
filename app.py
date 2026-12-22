@@ -200,7 +200,7 @@ with tab_bench:
     )
     st.caption("Beta and alpha use returns above the risk-free rate; alpha is annualised Jensen's alpha. "
                "Info ratio = annualised active return ÷ tracking error.")
-    st.plotly_chart(line_chart(metrics.rolling_beta(r, bench, window), f"Rolling {window}-day beta vs {bench}",
+    st.plotly_chart(line_chart(metrics.rolling_beta(r, bench, window, rf), f"Rolling {window}-day beta vs {bench}",
                                yfmt=".2f"), width="stretch")
     rel = (metrics.wealth_index(r[assets]).div(metrics.wealth_index(r[bench]), axis=0)) - 1
     st.plotly_chart(line_chart(rel, f"Relative performance vs {bench} (above 0 = beating the benchmark)"),

@@ -189,3 +189,17 @@ def test_summary_table_dtypes_and_unrecovered_drawdown():
     assert pd.api.types.is_datetime64_any_dtype(s["DD recovery"])
     assert pd.isna(s.loc["A", "DD recovery"])
     assert s.loc["SPY", "DD peak"] == IDX[1]  # up on day one, then down
+
+
+def test_rolling_beta_matches_beta_on_each_window():
+    rng = np.random.default_rng(8)
+    m = pd.Series(rng.normal(0.0004, 0.01, 252), index=IDX)
+    r = pd.DataFrame({"M": m, "A": 0.8 * m + rng.normal(0, 0.004, 252)})
+    rf = pd.Series(np.linspace(0.0, 0.0002, 252), index=IDX)  # rising rate, so raw and excess beta differ
+
+    rolling = metrics.rolling_beta(r, "M", window=60, rf=rf)
+    for end in (59, 150, 251):
+        win = slice(end - 59, end + 1)
+        expected = metrics.beta(r["A"].iloc[win], m.iloc[win], rf.iloc[win])
+        assert rolling["A"].loc[IDX[end]] == pytest.approx(expected)
+    assert rolling["A"].iloc[-1] != pytest.approx(metrics.rolling_beta(r, "M", window=60)["A"].iloc[-1], abs=1e-6)

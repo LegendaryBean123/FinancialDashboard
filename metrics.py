@@ -126,10 +126,12 @@ def rolling_volatility(r: pd.DataFrame, window: int = 60, periods: int = TRADING
     return r.rolling(window).std().mul(np.sqrt(periods)).dropna(how="all")
 
 
-def rolling_beta(r: pd.DataFrame, base: str, window: int = 60) -> pd.DataFrame:
-    others = r.drop(columns=[base])
-    cov = others.rolling(window).cov(r[base])
-    var = r[base].rolling(window).var()
+def rolling_beta(r: pd.DataFrame, base: str, window: int = 60, rf=0.0) -> pd.DataFrame:
+    """Rolling CAPM beta of each column on `base`, using excess returns like `beta()`."""
+    ex = _excess(r, rf)
+    others = ex.drop(columns=[base])
+    cov = others.rolling(window).cov(ex[base])
+    var = ex[base].rolling(window).var()
     return cov.div(var, axis=0).dropna(how="all")
 
 
